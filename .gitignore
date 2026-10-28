@@ -8,8 +8,16 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 .DS_Store
+# Built binaries and native build files
 /build
 /captures
 .externalNativeBuild
 .cxx
+
+# Python & ML Model weights
+*.pt
+*.pth
+*.onnx
+__pycache__/
+*.py[cod]
 local.properties
