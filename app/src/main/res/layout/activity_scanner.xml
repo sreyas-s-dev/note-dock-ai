@@ -9,7 +9,7 @@
     android:background="@android:color/black"
     tools:context=".ui.ScannerActivity">
 
-    <!-- CameraX Camera Stream -->
+    <!-- CameraX Camera Stream (4:3 Landscape to match physical camera sensor with 0 crop) -->
     <androidx.camera.view.PreviewView
         android:id="@+id/previewView"
         android:layout_width="0dp"
@@ -18,17 +18,20 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:scaleType="fillCenter" />
+        app:layout_constraintDimensionRatio="4:3"
+        app:layout_constrainedWidth="true"
+        app:layout_constrainedHeight="true"
+        app:scaleType="fitCenter" />
 
-    <!-- 60 FPS Gyroscope + Perspective Quad & 3D Vector Overlay -->
+    <!-- 60 FPS Gyroscope + Perspective Quad & 3D Vector Overlay (Pinned 1:1 to 4:3 Camera View) -->
     <com.notedock.scanner.ui.NotebookOverlayView
         android:id="@+id/overlayView"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        app:layout_constraintTop_toTopOf="@id/previewView"
+        app:layout_constraintBottom_toBottomOf="@id/previewView"
+        app:layout_constraintStart_toStartOf="@id/previewView"
+        app:layout_constraintEnd_toEndOf="@id/previewView" />
 
     <!-- Material 3 Expressive Floating HUD Card -->
     <com.google.android.material.card.MaterialCardView

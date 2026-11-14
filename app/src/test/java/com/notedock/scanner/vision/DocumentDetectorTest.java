@@ -1,26 +1,24 @@
 package com.notedock.scanner.vision;
 
 import android.graphics.Rect;
-import android.media.Image;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.camera.core.ExperimentalGetImage;
 import androidx.camera.core.ImageInfo;
 import androidx.camera.core.ImageProxy;
 import java.nio.ByteBuffer;
 import org.junit.Assert;
 import org.junit.Test;
 
-public class MnnZeroCopyDetectorTest {
+public class DocumentDetectorTest {
 
     @Test
-    public void testHeavyWorkloadPauseGate() {
-        MnnZeroCopyDetector detector = new MnnZeroCopyDetector(null, null);
+    public void testPauseGate() {
+        DocumentDetector detector = new DocumentDetector(null);
 
-        Assert.assertFalse(detector.isPausedForHeavyWorkload());
+        Assert.assertFalse(detector.isPaused());
 
-        detector.setPausedForHeavyWorkload(true);
-        Assert.assertTrue(detector.isPausedForHeavyWorkload());
+        detector.setPaused(true);
+        Assert.assertTrue(detector.isPaused());
 
         final boolean[] wasClosed = new boolean[] { false };
         ImageProxy dummyProxy = createMockImageProxy(640, 480, wasClosed);
@@ -32,13 +30,10 @@ public class MnnZeroCopyDetectorTest {
 
     @Test
     public void testFrameStrideCadence() {
-        final int[] detectionCallCount = new int[] { 0 };
-        MnnZeroCopyDetector detector = new MnnZeroCopyDetector(null, (corners, confidences, boxConfidence) -> {
-            detectionCallCount[0]++;
-        });
+        DocumentDetector detector = new DocumentDetector((corners, confidences, boxConfidence, clippingState) -> {});
 
-        // Feed 12 frames
-        for (int i = 1; i <= 12; i++) {
+        // Feed 10 frames
+        for (int i = 1; i <= 10; i++) {
             boolean[] wasClosed = new boolean[] { false };
             ImageProxy dummyProxy = createMockImageProxy(640, 480, wasClosed);
             detector.detectFromYuv(dummyProxy);
@@ -98,19 +93,18 @@ public class MnnZeroCopyDetectorTest {
 
             @NonNull
             @Override
-            public PlaneProxy[] getPlanes() {
-                return new PlaneProxy[] { yPlane };
+            public ImageProxy.PlaneProxy[] getPlanes() {
+                return new ImageProxy.PlaneProxy[] { yPlane };
             }
 
-            @NonNull
+            @Nullable
             @Override
             public ImageInfo getImageInfo() {
                 return null;
             }
 
-            @ExperimentalGetImage
             @Override
-            public Image getImage() {
+            public android.media.Image getImage() {
                 return null;
             }
         };

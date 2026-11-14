@@ -15,6 +15,7 @@ import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.Preview;
+import androidx.camera.core.resolutionselector.AspectRatioStrategy;
 import androidx.camera.core.resolutionselector.ResolutionSelector;
 import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
@@ -28,7 +29,7 @@ import com.notedock.scanner.R;
 import com.notedock.scanner.math.CameraIntrinsicsHelper;
 import com.notedock.scanner.math.ImuCornerPropagator;
 import com.notedock.scanner.math.ZeroOpenCvPoseMath;
-import com.notedock.scanner.vision.MnnZeroCopyDetector;
+import com.notedock.scanner.vision.DocumentDetector;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -50,7 +51,7 @@ public class ScannerActivity extends AppCompatActivity {
     private CameraIntrinsicsHelper.Intrinsics intrinsics;
     private final GuidanceUiState guidanceUiState = new GuidanceUiState();
 
-    private MnnZeroCopyDetector mnnDetector;
+    private DocumentDetector documentDetector;
     private ExecutorService cameraExecutor;
 
     private int surfaceContainerColor;
@@ -89,10 +90,10 @@ public class ScannerActivity extends AppCompatActivity {
 
         int currentRotation = getDisplay() != null ? getDisplay().getRotation() : Surface.ROTATION_90;
         imuPropagator = new ImuCornerPropagator(intrinsics, currentRotation,
-                (corners, confidences) -> runOnUiThread(() -> onTrackerTick(corners, confidences)));
+                (corners, confidences, clippingState) -> runOnUiThread(() -> onTrackerTick(corners, confidences, clippingState)));
 
-        mnnDetector = new MnnZeroCopyDetector(this,
-                (corners, confidences, boxConfidence) -> imuPropagator.anchorFromMnnDetection(corners, confidences));
+        documentDetector = new DocumentDetector(
+                (corners, confidences, boxConfidence, clippingState) -> imuPropagator.anchorFromVisionDetection(corners, confidences, clippingState));
 
         cameraExecutor = Executors.newSingleThreadExecutor();
 
@@ -103,8 +104,8 @@ public class ScannerActivity extends AppCompatActivity {
         }
     }
 
-    private void onTrackerTick(float[] corners, float[] confidences) {
-        poseMath.evaluate(corners, confidences, intrinsics, guidanceUiState);
+    private void onTrackerTick(float[] corners, float[] confidences, int clippingState) {
+        poseMath.evaluate(corners, confidences, clippingState, intrinsics, guidanceUiState);
         overlayView.updateState(guidanceUiState);
 
         tvPrimaryMessage.setText(guidanceUiState.primaryMessage);
@@ -113,7 +114,7 @@ public class ScannerActivity extends AppCompatActivity {
 
         if (guidanceUiState.isLocked) {
             hudCard.setCardBackgroundColor(primaryContainerColor);
-        } else if (!guidanceUiState.isFullView && guidanceUiState.qualityScore >= 0.35f) {
+        } else if (!guidanceUiState.isFullView && guidanceUiState.qualityScore >= 0.25f) {
             hudCard.setCardBackgroundColor(tertiaryContainerColor);
         } else {
             hudCard.setCardBackgroundColor(surfaceContainerColor);
@@ -126,29 +127,33 @@ public class ScannerActivity extends AppCompatActivity {
             try {
                 ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
 
-                Preview preview = new Preview.Builder().build();
-                preview.setSurfaceProvider(previewView.getSurfaceProvider());
-
-                ResolutionSelector resolutionSelector = new ResolutionSelector.Builder()
+                ResolutionSelector ratio43ResolutionSelector = new ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(new ResolutionStrategy(
                                 new Size(TARGET_WIDTH, TARGET_HEIGHT),
                                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER))
                         .build();
 
+                Preview preview = new Preview.Builder()
+                        .setResolutionSelector(new ResolutionSelector.Builder()
+                                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                                .build())
+                        .build();
+                preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
                 ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
-                        .setResolutionSelector(resolutionSelector)
+                        .setResolutionSelector(ratio43ResolutionSelector)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
                         .setImageQueueDepth(1)
                         .build();
 
-                imageAnalysis.setAnalyzer(cameraExecutor, mnnDetector::detectFromYuv);
+                imageAnalysis.setAnalyzer(cameraExecutor, documentDetector::detectFromYuv);
 
                 CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
                 cameraProvider.unbindAll();
                 Camera camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageAnalysis);
 
-                // Update intrinsics with physical camera sensor values
                 intrinsics = CameraIntrinsicsHelper.extractFromCameraInfo(camera.getCameraInfo(), TARGET_WIDTH, TARGET_HEIGHT);
                 imuPropagator.setIntrinsics(intrinsics);
 
@@ -179,8 +184,8 @@ public class ScannerActivity extends AppCompatActivity {
         if (cameraExecutor != null) {
             cameraExecutor.shutdown();
         }
-        if (mnnDetector != null) {
-            mnnDetector.release();
+        if (documentDetector != null) {
+            documentDetector.release();
         }
     }
 }

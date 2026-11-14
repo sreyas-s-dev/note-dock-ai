@@ -2,6 +2,7 @@ package com.notedock.scanner.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.util.AttributeSet;
@@ -9,6 +10,7 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.google.android.material.color.MaterialColors;
+import com.notedock.scanner.vision.DocumentDetector;
 
 public class NotebookOverlayView extends View {
 
@@ -16,12 +18,14 @@ public class NotebookOverlayView extends View {
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cornerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint clippedEdgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path quadPath = new Path();
 
     // Normalized coordinates [0, 1]
     private final float[] corners = new float[8];
     private boolean isLocked = false;
     private boolean hasValidDetection = false;
+    private int clippingState = 0;
     private float panCorrectionDeg = 0f;
     private float tiltCorrectionDeg = 0f;
 
@@ -29,6 +33,7 @@ public class NotebookOverlayView extends View {
     private int primaryContainerColor;
     private int tertiaryColor;
     private int tertiaryContainerColor;
+    private int errorColor;
 
     public NotebookOverlayView(Context context) {
         super(context);
@@ -50,11 +55,17 @@ public class NotebookOverlayView extends View {
         primaryContainerColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorPrimaryContainer, 0xFF8BF8CD);
         tertiaryColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorTertiary, 0xFF984715);
         tertiaryContainerColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorTertiaryContainer, 0xFFFFDBCF);
+        errorColor = 0xFFE53935; // Bright red for clipped edges
 
         strokePaint.setStyle(Paint.Style.STROKE);
         strokePaint.setStrokeWidth(6.0f);
         strokePaint.setStrokeCap(Paint.Cap.ROUND);
         strokePaint.setStrokeJoin(Paint.Join.ROUND);
+
+        clippedEdgePaint.setStyle(Paint.Style.STROKE);
+        clippedEdgePaint.setStrokeWidth(8.0f);
+        clippedEdgePaint.setColor(errorColor);
+        clippedEdgePaint.setPathEffect(new DashPathEffect(new float[]{20f, 12f}, 0));
 
         cornerPaint.setStyle(Paint.Style.STROKE);
         cornerPaint.setStrokeWidth(12.0f);
@@ -67,13 +78,11 @@ public class NotebookOverlayView extends View {
         arrowPaint.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    /**
-     * Updates quad overlay with GuidanceUiState with 0 allocations.
-     */
     public void updateState(@NonNull GuidanceUiState state) {
         System.arraycopy(state.corners, 0, this.corners, 0, 8);
         this.isLocked = state.isLocked;
-        this.hasValidDetection = state.qualityScore >= 0.35f;
+        this.hasValidDetection = state.qualityScore >= 0.25f && state.clippingState != DocumentDetector.CLIPPING_NOT_FOUND;
+        this.clippingState = state.clippingState;
         this.panCorrectionDeg = state.panCorrectionDeg;
         this.tiltCorrectionDeg = state.tiltCorrectionDeg;
         postInvalidateOnAnimation();
@@ -102,8 +111,8 @@ public class NotebookOverlayView extends View {
         strokePaint.setColor(activeColor);
         cornerPaint.setColor(activeColor);
 
-        // Translucent fill
-        fillPaint.setColor((activeContainerColor & 0x00FFFFFF) | 0x33000000);
+        // Translucent fill inside the quad
+        fillPaint.setColor((activeContainerColor & 0x00FFFFFF) | 0x2A000000);
 
         // Draw Perspective Quadrilateral
         quadPath.rewind();
@@ -122,21 +131,31 @@ public class NotebookOverlayView extends View {
         drawCornerAccent(canvas, x2, y2, x1 - x2, y1 - y2, x3 - x2, y3 - y2);
         drawCornerAccent(canvas, x3, y3, x2 - x3, y2 - y3, x0 - x3, y0 - y3);
 
-        // Draw 3D Guidance Vector Arrow from centroid if adjusting
-        if (!isLocked && (Math.abs(panCorrectionDeg) > 2.0f || Math.abs(tiltCorrectionDeg) > 2.0f)) {
+        // Highlight clipped border edges with warning dashed line
+        if (clippingState == DocumentDetector.CLIPPING_RIGHT) {
+            canvas.drawLine(x1, y1, x2, y2, clippedEdgePaint); // Right edge
+        } else if (clippingState == DocumentDetector.CLIPPING_LEFT) {
+            canvas.drawLine(x0, y0, x3, y3, clippedEdgePaint); // Left edge
+        } else if (clippingState == DocumentDetector.CLIPPING_TOP) {
+            canvas.drawLine(x0, y0, x1, y1, clippedEdgePaint); // Top edge
+        } else if (clippingState == DocumentDetector.CLIPPING_BOTTOM) {
+            canvas.drawLine(x3, y3, x2, y2, clippedEdgePaint); // Bottom edge
+        }
+
+        // Draw 3D Guidance Vector Arrow pointing toward target direction
+        if (!isLocked && (Math.abs(panCorrectionDeg) > 1.5f || Math.abs(tiltCorrectionDeg) > 1.5f)) {
             float cx = (x0 + x1 + x2 + x3) * 0.25f;
             float cy = (y0 + y1 + y2 + y3) * 0.25f;
 
-            // Pan and tilt directional offset
-            float arrowLen = Math.min(w, h) * 0.15f;
-            float dirX = -panCorrectionDeg * 4.0f;
-            float dirY = -tiltCorrectionDeg * 4.0f;
+            float arrowLen = Math.min(w, h) * 0.18f;
+            float dirX = panCorrectionDeg * 4.0f;
+            float dirY = tiltCorrectionDeg * 4.0f;
             float mag = (float) Math.sqrt(dirX * dirX + dirY * dirY);
             if (mag > 1e-3f) {
                 float targetX = cx + (dirX / mag) * arrowLen;
                 float targetY = cy + (dirY / mag) * arrowLen;
 
-                arrowPaint.setColor(activeColor);
+                arrowPaint.setColor(clippingState != 0 ? errorColor : activeColor);
                 canvas.drawLine(cx, cy, targetX, targetY, arrowPaint);
                 canvas.drawCircle(targetX, targetY, 10f, arrowPaint);
             }

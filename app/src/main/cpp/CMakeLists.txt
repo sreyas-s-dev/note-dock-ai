@@ -1,43 +1,27 @@
 cmake_minimum_required(VERSION 3.22.1)
 
-project("mnn_corner_jni")
+project("notedock_vision")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Configure MNN for minimal footprint CPU runtime
-set(MNN_BUILD_SHARED_LIBS OFF CACHE BOOL "MNN build shared or static lib" FORCE)
-set(MNN_BUILD_TRAIN OFF CACHE BOOL "Build MNN's training framework" FORCE)
-set(MNN_BUILD_TOOLS OFF CACHE BOOL "Build tools or not" FORCE)
-set(MNN_BUILD_DEMO OFF CACHE BOOL "Build demo/test or not" FORCE)
-set(MNN_BUILD_TEST OFF CACHE BOOL "Build tests or not" FORCE)
-set(MNN_BUILD_CONVERTER OFF CACHE BOOL "Build converter or not" FORCE)
-set(MNN_BUILD_QUANTOFF OFF CACHE BOOL "Build quant tool or not" FORCE)
-set(MNN_EVALUATION OFF CACHE BOOL "Build evaluation tool or not" FORCE)
-set(MNN_OPENCL OFF CACHE BOOL "Build OpenCL or not" FORCE)
-set(MNN_VULKAN OFF CACHE BOOL "Build Vulkan or not" FORCE)
-set(MNN_OPENGL OFF CACHE BOOL "Build OpenGL or not" FORCE)
-set(MNN_ARM82 ON CACHE BOOL "Enable ARM82 assembly" FORCE)
-set(MNN_USE_THREAD_POOL ON CACHE BOOL "Use thread pool" FORCE)
-
-add_subdirectory(MNN)
-
-add_library(mnn_corner_jni SHARED
-    mnn_corner_jni.cpp
+add_library(notedock_vision SHARED
+    notedock_jni.cpp
+    pipeline/image_preprocess.cpp
+    pipeline/contour_quad.cpp
+    pipeline/line_fit.cpp
+    pipeline/corner_classify.cpp
+    pipeline/temporal_filter.cpp
+    pipeline/document_detector.cpp
 )
 
-target_include_directories(mnn_corner_jni PRIVATE
+target_include_directories(notedock_vision PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/MNN/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/pipeline
 )
 
 find_library(log-lib log)
-find_library(jnigraphics-lib jnigraphics)
 
-target_link_libraries(mnn_corner_jni
-    MNN
+target_link_libraries(notedock_vision
     ${log-lib}
-    ${jnigraphics-lib}
 )
-
-target_compile_definitions(mnn_corner_jni PRIVATE HAVE_MNN=1)
