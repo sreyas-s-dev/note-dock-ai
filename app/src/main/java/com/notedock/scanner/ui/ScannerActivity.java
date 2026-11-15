@@ -35,8 +35,12 @@ import java.util.concurrent.Executors;
 
 public class ScannerActivity extends AppCompatActivity {
 
+    public static final String EXTRA_CAMERA_FACING = "extra_camera_facing";
+
     private static final int TARGET_WIDTH = 640;
     private static final int TARGET_HEIGHT = 480;
+
+    private int cameraFacing = CameraSelector.LENS_FACING_BACK;
 
     private PreviewView previewView;
     private NotebookOverlayView overlayView;
@@ -71,6 +75,7 @@ public class ScannerActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        cameraFacing = getIntent().getIntExtra(EXTRA_CAMERA_FACING, CameraSelector.LENS_FACING_BACK);
         setContentView(R.layout.activity_scanner);
 
         previewView = findViewById(R.id.previewView);
@@ -150,7 +155,9 @@ public class ScannerActivity extends AppCompatActivity {
 
                 imageAnalysis.setAnalyzer(cameraExecutor, documentDetector::detectFromYuv);
 
-                CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
+                CameraSelector cameraSelector = new CameraSelector.Builder()
+                        .requireLensFacing(cameraFacing)
+                        .build();
                 cameraProvider.unbindAll();
                 Camera camera = cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageAnalysis);
 

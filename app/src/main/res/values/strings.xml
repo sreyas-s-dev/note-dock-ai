@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Note Dock Scanner</string>
+    <string name="select_camera">Select Camera</string>
+    <string name="select_camera_desc">Choose a camera to start scanning and detection</string>
+    <string name="rear_camera">Rear Camera</string>
+    <string name="front_camera">Front Camera</string>
 </resources>
